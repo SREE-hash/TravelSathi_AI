@@ -1,0 +1,6 @@
+
+streamlit
+ibm-watsonx-ai
+python-dotenv
+requests
+ibmcloudant>=0.11.11
