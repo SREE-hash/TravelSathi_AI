@@ -1,2 +1,0 @@
-# TravelSathi_AI
-
