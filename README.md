@@ -1,5 +1,4 @@
 # TravelSathi_AI
-
 1. 📌 Project Title & Description
 Title: TravelSathi AI ✈️
 Tagline: "Your AI-powered smart travel planner"
