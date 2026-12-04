@@ -3,6 +3,8 @@ import streamlit as st
 from datetime import date
 from urllib.parse import quote_plus
 
+from granite import get_granite_response
+
 from travel import (
     validate_trip_details,
     calculate_budget_breakdown,
@@ -188,7 +190,8 @@ page = st.sidebar.radio(
     "Choose a section",
     [
         "Plan My Trip",
-        "My Saved Trips"
+        "My Saved Trips",
+        "Travel Chat Assistant"
     ]
 )
 
@@ -741,6 +744,155 @@ elif page == "My Saved Trips":
         st.error(
             f"Unable to retrieve saved trips: {error}"
         )
+
+
+# ==========================================
+# PAGE 3: TRAVEL CHAT ASSISTANT
+# ==========================================
+
+elif page == "Travel Chat Assistant":
+
+    st.header("💬 TravelSathi AI Chat Assistant")
+
+    st.write(
+        "Ask questions about destinations, itineraries, "
+        "travel budgets, packing, local food and travel tips."
+    )
+
+    # Keep the conversation while the user stays in the app.
+    if "chat_history" not in st.session_state:
+        st.session_state["chat_history"] = []
+
+    # Include the current trip as context when one has been planned.
+    current_trip = st.session_state.get("trip_details")
+
+    if current_trip:
+        st.info(
+            f'Current trip: {current_trip.get("origin", "Unknown")} '
+            f'→ {current_trip.get("destination", "Unknown")} | '
+            f'{current_trip.get("start_date", "")} to '
+            f'{current_trip.get("end_date", "")} | '
+            f'Budget: ₹{current_trip.get("budget", 0):,}'
+        )
+    else:
+        st.caption(
+            "You can ask general travel questions. "
+            "Generate a trip in Plan My Trip to let the assistant "
+            "use those trip details as context."
+        )
+
+    # Option to start a fresh conversation.
+    if st.button("🗑️ Clear Chat", key="clear_travel_chat"):
+        st.session_state["chat_history"] = []
+        st.rerun()
+
+    st.divider()
+
+    # Display earlier messages.
+    for message in st.session_state["chat_history"]:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    # Accept a new question.
+    user_input = st.chat_input("Ask your travel question...")
+
+    if user_input and user_input.strip():
+
+        user_input = user_input.strip()
+
+        # Save and display the user's question.
+        st.session_state["chat_history"].append({
+            "role": "user",
+            "content": user_input
+        })
+
+        with st.chat_message("user"):
+            st.markdown(user_input)
+
+        # Prepare trip context for IBM Granite.
+        if current_trip:
+            trip_context = f"""
+            Current trip details:
+            Starting location: {current_trip.get("origin", "Not provided")}
+            Destination: {current_trip.get("destination", "Not provided")}
+            Start date: {current_trip.get("start_date", "Not provided")}
+            End date: {current_trip.get("end_date", "Not provided")}
+            Number of days: {current_trip.get("number_of_days", "Not provided")}
+            Budget: ₹{current_trip.get("budget", "Not provided")}
+            Interests: {", ".join(current_trip.get("interests", []))}
+            Current itinerary:
+            {st.session_state.get("itinerary", "No current itinerary available.")}
+            """
+        else:
+            trip_context = "The user has not created a trip in this session yet."
+
+        # Include recent conversation so follow-up questions make sense.
+        recent_messages = st.session_state["chat_history"][-10:]
+
+        conversation = ""
+        for message in recent_messages:
+            conversation += (
+                f'{message["role"].capitalize()}: '
+                f'{message["content"]}\n'
+            )
+
+        prompt = f"""
+        You are TravelSathi AI, a friendly and helpful travel assistant.
+
+        Help the user with:
+        - Travel destinations and tourist attractions
+        - Itinerary ideas and travel schedules
+        - Budget planning and ways to save money
+        - Packing checklists
+        - Local food and cultural tips
+        - General transport and accommodation guidance
+        - Practical travel tips and precautions
+
+        Use the current trip details when they are relevant.
+        If the user has not provided enough information, ask a
+        simple follow-up question.
+        Give clear, practical answers in easy-to-understand language.
+
+        Important limitations:
+        - Do not claim that a flight, train, hotel or cab is booked.
+        - Do not claim that prices or availability are verified live.
+        - Booking assistance in this app opens external websites.
+        - Do not invent weather information or live travel updates.
+
+        {trip_context}
+
+        Recent conversation:
+        {conversation}
+
+        Assistant:
+        """
+
+        # Ask the already configured IBM Granite model.
+        with st.chat_message("assistant"):
+
+            with st.spinner("🤖 IBM Granite is preparing your answer..."):
+
+                try:
+                    response = get_granite_response(prompt)
+
+                    if response:
+                        response = str(response)
+                        st.markdown(response)
+
+                        st.session_state["chat_history"].append({
+                            "role": "assistant",
+                            "content": response
+                        })
+                    else:
+                        st.warning(
+                            "IBM Granite did not return an answer. "
+                            "Please try asking again."
+                        )
+
+                except Exception as error:
+                    st.error(
+                        f"Unable to get a response from IBM Granite: {error}"
+                    )
 
 
 # ==========================================
